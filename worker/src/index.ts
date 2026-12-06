@@ -92,8 +92,8 @@ export default {
           sources: result.sources,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Ask failed";
-        return json({ error: message }, 500);
+        console.error(err);
+        return json({ error: "Ask failed" }, 500);
       }
     }
 

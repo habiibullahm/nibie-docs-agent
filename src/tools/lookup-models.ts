@@ -27,14 +27,39 @@ type ModelRow = {
   name?: string;
   mode?: string;
   pricing?: {
-    input_per_million_usd?: number;
-    output_per_million_usd?: number;
+    prompt?: string;
+    completion?: string;
   };
 };
 
 export type LookupModelsArgs = {
   id_contains?: string;
 };
+
+export function perTokenUsdToPerMillion(perToken: string | undefined): number | undefined {
+  if (perToken === undefined) return undefined;
+  const n = Number(perToken);
+  if (!Number.isFinite(n)) return undefined;
+  return n * 1_000_000;
+}
+
+function formatPerMillionUsd(value: number | undefined): string {
+  if (value === undefined) return "?";
+  return value.toFixed(6).replace(/\.?0+$/, "");
+}
+
+export function formatModelRows(rows: ModelRow[]): string {
+  const lines = rows.slice(0, 40).map((m) => {
+    const inPrice = perTokenUsdToPerMillion(m.pricing?.prompt);
+    const outPrice = perTokenUsdToPerMillion(m.pricing?.completion);
+    const price =
+      inPrice !== undefined || outPrice !== undefined
+        ? ` in=$${formatPerMillionUsd(inPrice)} out=$${formatPerMillionUsd(outPrice)} per 1M`
+        : "";
+    return `- ${m.id ?? m.name ?? "unknown"} (${m.mode ?? "?"})${price}`;
+  });
+  return lines.join("\n");
+}
 
 export async function lookupModels(
   args: LookupModelsArgs = {},
@@ -61,16 +86,7 @@ export async function lookupModels(
         ? `No models matched filter "${args.id_contains}".`
         : "model list unavailable";
     }
-    const lines = filtered.slice(0, 40).map((m) => {
-      const inPrice = m.pricing?.input_per_million_usd;
-      const outPrice = m.pricing?.output_per_million_usd;
-      const price =
-        inPrice !== undefined || outPrice !== undefined
-          ? ` in=$${inPrice ?? "?"} out=$${outPrice ?? "?"} per 1M`
-          : "";
-      return `- ${m.id ?? m.name ?? "unknown"} (${m.mode ?? "?"})${price}`;
-    });
-    return lines.join("\n");
+    return formatModelRows(filtered);
   } catch {
     return "model list unavailable";
   } finally {
@@ -85,5 +101,11 @@ export function shouldLookupModelsHeuristic(question: string): boolean {
     /\b(price|pricing|cost|per million|\/1m)\b/.test(q) ||
     /\b(which models|what models|model list|available models)\b/.test(q) ||
     /\bglm-[\w.-]+\b/.test(q)
+  );
+}
+
+export function isRealModelListResult(result: string): boolean {
+  return (
+    result !== "model list unavailable" && !result.startsWith("No models matched")
   );
 }

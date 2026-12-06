@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { lookupModels } from "../src/tools/lookup-models.js";
+import {
+  formatModelRows,
+  lookupModels,
+  perTokenUsdToPerMillion,
+} from "../src/tools/lookup-models.js";
 
 describe("lookup_models", () => {
   it("returns a short message when fetch fails", async () => {
@@ -16,5 +20,24 @@ describe("lookup_models", () => {
     );
     const out = await lookupModels({}, fetchFn as unknown as typeof fetch);
     expect(out).toBe("model list unavailable");
+  });
+
+  it("formats live-shaped pricing prompt/completion as USD per 1M tokens", () => {
+    expect(perTokenUsdToPerMillion("0.000000040500")).toBeCloseTo(0.0405, 10);
+    expect(perTokenUsdToPerMillion("0.000000250000")).toBeCloseTo(0.25, 10);
+
+    const out = formatModelRows([
+      {
+        id: "glm-5.3-flash",
+        mode: "chat",
+        pricing: {
+          prompt: "0.000000040500",
+          completion: "0.000000250000",
+        },
+      },
+    ]);
+    expect(out).toContain("glm-5.3-flash");
+    expect(out).toContain("in=$0.0405");
+    expect(out).toContain("out=$0.25");
   });
 });

@@ -47,19 +47,40 @@ export const CHAT_PAGE_HTML = `<!DOCTYPE html>
           return;
         }
         answer.textContent = data.answer || '';
+        sources.replaceChildren();
+        const allowedOrigin = 'https://router.nibie.app';
         if (data.sources?.length) {
-          sources.innerHTML = data.sources.map((s) =>
-            '<div>[' + s.index + '] ' + escapeHtml(s.heading) + ' — <a href="' + escapeHtml(s.url) + '">' + escapeHtml(s.url) + '</a></div>'
-          ).join('');
+          for (const s of data.sources) {
+            const row = document.createElement('div');
+            const prefix = document.createElement('span');
+            prefix.textContent = '[' + s.index + '] ' + (s.heading ?? '') + ' — ';
+            row.appendChild(prefix);
+            let url = typeof s.url === 'string' ? s.url : '';
+            try {
+              const parsed = new URL(url);
+              if (parsed.origin === allowedOrigin) {
+                const a = document.createElement('a');
+                a.href = parsed.href;
+                a.textContent = parsed.href;
+                row.appendChild(a);
+              } else {
+                const fallback = document.createElement('span');
+                fallback.textContent = url;
+                row.appendChild(fallback);
+              }
+            } catch {
+              const fallback = document.createElement('span');
+              fallback.textContent = url;
+              row.appendChild(fallback);
+            }
+            sources.appendChild(row);
+          }
         }
       } catch (err) {
         answer.textContent = 'Network error';
         answer.classList.add('error');
       }
     });
-    function escapeHtml(t) {
-      return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-    }
   </script>
 </body>
 </html>`;

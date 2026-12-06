@@ -10,6 +10,7 @@ import { retrieveChunks, type RetrievedChunk } from "./retrieve.js";
 import { GET_BALANCE_TOOL, getBalance } from "./tools/get-balance.js";
 import {
   LOOKUP_MODELS_TOOL,
+  isRealModelListResult,
   lookupModels,
   shouldLookupModelsHeuristic,
   type LookupModelsArgs,
@@ -40,6 +41,8 @@ export type AskResult = {
 };
 
 const MAX_TOOL_ROUNDS_DEFAULT = 3;
+const ABSTAIN_MESSAGE =
+  "The public NibieRouter documentation does not cover this question.";
 
 function buildContextBlock(chunks: RetrievedChunk[]): string {
   if (chunks.length === 0) {
@@ -70,8 +73,8 @@ function sourcesFromAnswer(answer: string, chunks: RetrievedChunk[]): AgentSourc
     const n = Number(match[1]);
     if (n >= 1 && n <= chunks.length) cited.add(n);
   }
-  if (cited.size === 0 && chunks.length > 0) {
-    for (let i = 1; i <= Math.min(chunks.length, 3); i++) cited.add(i);
+  if (cited.size === 0) {
+    return [];
   }
   return [...cited]
     .sort((a, b) => a - b)
@@ -92,6 +95,7 @@ async function runTool(
   rawArgs: string,
   apiKey: string,
   fetchFn: typeof fetch,
+  enableBalanceTool: boolean,
 ): Promise<string> {
   if (name === "lookup_models") {
     let args: LookupModelsArgs = {};
@@ -105,6 +109,9 @@ async function runTool(
     return lookupModels(args, fetchFn);
   }
   if (name === "get_balance") {
+    if (!enableBalanceTool) {
+      return "Unknown tool: get_balance";
+    }
     return getBalance(apiKey, fetchFn);
   }
   return `Unknown tool: ${name}`;
@@ -138,8 +145,9 @@ export async function askAgent(options: AskOptions): Promise<AskResult> {
 
   let toolRounds = 0;
   let answer = "";
+  let lookupHadRealList = false;
 
-  while (toolRounds <= maxToolRounds) {
+  while (toolRounds < maxToolRounds) {
     const response = await chatCompletions(
       apiKey,
       { model: chatModel, messages, tools },
@@ -159,6 +167,9 @@ export async function askAgent(options: AskOptions): Promise<AskResult> {
         shouldLookupModelsHeuristic(question)
       ) {
         const toolResult = await lookupModels({}, fetchFn);
+        if (isRealModelListResult(toolResult)) {
+          lookupHadRealList = true;
+        }
         messages.push({
           role: "assistant",
           content: null,
@@ -176,7 +187,6 @@ export async function askAgent(options: AskOptions): Promise<AskResult> {
           content: toolResult,
         });
         toolRounds += 1;
-        if (toolRounds > maxToolRounds) break;
         continue;
       }
       answer = msg.content?.trim() ?? "";
@@ -195,7 +205,14 @@ export async function askAgent(options: AskOptions): Promise<AskResult> {
         call.function.arguments,
         apiKey,
         fetchFn,
+        enableBalanceTool,
       );
+      if (
+        call.function.name === "lookup_models" &&
+        isRealModelListResult(result)
+      ) {
+        lookupHadRealList = true;
+      }
       messages.push({
         role: "tool",
         tool_call_id: call.id,
@@ -204,22 +221,24 @@ export async function askAgent(options: AskOptions): Promise<AskResult> {
     }
 
     toolRounds += 1;
-    if (toolRounds > maxToolRounds) {
-      const final = await chatCompletions(
-        apiKey,
-        { model: chatModel, messages, tools: undefined },
-        fetchFn,
-      );
-      answer = final.choices[0]?.message.content?.trim() ?? "";
-      break;
-    }
+  }
+
+  if (!answer) {
+    const final = await chatCompletions(
+      apiKey,
+      { model: chatModel, messages, tools: undefined },
+      fetchFn,
+    );
+    answer = final.choices[0]?.message.content?.trim() ?? "";
   }
 
   if (!answer) {
     answer =
-      chunks.length === 0
-        ? "The public NibieRouter documentation does not cover this question."
-        : "I could not produce an answer. Please try again.";
+      chunks.length === 0 ? ABSTAIN_MESSAGE : "I could not produce an answer. Please try again.";
+  }
+
+  if (chunks.length === 0 && !lookupHadRealList) {
+    answer = ABSTAIN_MESSAGE;
   }
 
   return {
