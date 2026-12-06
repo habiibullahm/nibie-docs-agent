@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { askAgent } from "../src/agent.js";
 import { ingestPage } from "../src/ingest/pipeline.js";
 import { mockEmbedder } from "./helpers/mock-embeddings.js";
-import { createMockSupabase } from "./helpers/mock-supabase.js";
+import { createMockVectorIngest } from "./helpers/mock-vector-store.js";
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 const PRICING_URL = "https://router.nibie.app/en/pricing";
@@ -33,10 +33,10 @@ function chatResponse(
 
 describe("askAgent", () => {
   it("cites sources from retrieved chunks in the answer", async () => {
-    const supabase = createMockSupabase();
+    const store = createMockVectorIngest();
     const embed = mockEmbedder();
     const html = readFileSync(join(fixturesDir, "pricing-snippet.html"), "utf8");
-    await ingestPage(supabase, embed, { url: PRICING_URL, html });
+    await ingestPage(store, embed, { url: PRICING_URL, html });
 
     const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -50,7 +50,7 @@ describe("askAgent", () => {
 
     const result = await askAgent({
       question: "QRIS minimum top-up",
-      supabase,
+      store,
       embed,
       apiKey: "test-key",
       fetchFn: fetchFn as unknown as typeof fetch,
@@ -62,10 +62,10 @@ describe("askAgent", () => {
   });
 
   it("returns empty sources when the answer has no citation markers", async () => {
-    const supabase = createMockSupabase();
+    const store = createMockVectorIngest();
     const embed = mockEmbedder();
     const html = readFileSync(join(fixturesDir, "pricing-snippet.html"), "utf8");
-    await ingestPage(supabase, embed, { url: PRICING_URL, html });
+    await ingestPage(store, embed, { url: PRICING_URL, html });
 
     const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -77,7 +77,7 @@ describe("askAgent", () => {
 
     const result = await askAgent({
       question: "QRIS minimum top-up",
-      supabase,
+      store,
       embed,
       apiKey: "test-key",
       fetchFn: fetchFn as unknown as typeof fetch,
@@ -88,7 +88,7 @@ describe("askAgent", () => {
   });
 
   it("abstains with no sources when retrieval finds nothing relevant", async () => {
-    const supabase = createMockSupabase();
+    const store = createMockVectorIngest();
     const embed = mockEmbedder();
 
     const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
@@ -103,7 +103,7 @@ describe("askAgent", () => {
 
     const result = await askAgent({
       question: "zebra piano policy",
-      supabase,
+      store,
       embed,
       apiKey: "test-key",
       fetchFn: fetchFn as unknown as typeof fetch,
@@ -115,7 +115,7 @@ describe("askAgent", () => {
   });
 
   it("forces abstain when retrieval is empty and the model hallucinates", async () => {
-    const supabase = createMockSupabase();
+    const store = createMockVectorIngest();
     const embed = mockEmbedder();
 
     const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
@@ -130,7 +130,7 @@ describe("askAgent", () => {
 
     const result = await askAgent({
       question: "secret admin refund API",
-      supabase,
+      store,
       embed,
       apiKey: "test-key",
       fetchFn: fetchFn as unknown as typeof fetch,
@@ -143,10 +143,10 @@ describe("askAgent", () => {
   });
 
   it("refuses forged get_balance tool calls when balance tool is disabled", async () => {
-    const supabase = createMockSupabase();
+    const store = createMockVectorIngest();
     const embed = mockEmbedder();
     const html = readFileSync(join(fixturesDir, "pricing-snippet.html"), "utf8");
-    await ingestPage(supabase, embed, { url: PRICING_URL, html });
+    await ingestPage(store, embed, { url: PRICING_URL, html });
 
     let chatCalls = 0;
     const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
@@ -172,7 +172,7 @@ describe("askAgent", () => {
 
     const result = await askAgent({
       question: "What is my balance?",
-      supabase,
+      store,
       embed,
       apiKey: "test-key",
       enableBalanceTool: false,
@@ -187,10 +187,10 @@ describe("askAgent", () => {
   });
 
   it("stops after maxToolRounds when the model keeps requesting tools", async () => {
-    const supabase = createMockSupabase();
+    const store = createMockVectorIngest();
     const embed = mockEmbedder();
     const html = readFileSync(join(fixturesDir, "pricing-snippet.html"), "utf8");
-    await ingestPage(supabase, embed, { url: PRICING_URL, html });
+    await ingestPage(store, embed, { url: PRICING_URL, html });
 
     let chatCalls = 0;
     const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -222,7 +222,7 @@ describe("askAgent", () => {
 
     await askAgent({
       question: "model prices",
-      supabase,
+      store,
       embed,
       apiKey: "test-key",
       maxToolRounds: 3,

@@ -5,7 +5,7 @@ import {
 } from "./lib/chat.js";
 import { DEFAULT_CHAT_MODEL, DEFAULT_MATCH_COUNT, DEFAULT_MIN_SIMILARITY } from "./lib/config.js";
 import type { EmbedFn } from "./lib/embeddings.js";
-import type { AppSupabaseClient } from "./lib/supabase.js";
+import type { ChunkVectorReader } from "./lib/vectorize.js";
 import { retrieveChunks, type RetrievedChunk } from "./retrieve.js";
 import { GET_BALANCE_TOOL, getBalance } from "./tools/get-balance.js";
 import {
@@ -24,7 +24,7 @@ export type AgentSource = {
 
 export type AskOptions = {
   question: string;
-  supabase: AppSupabaseClient;
+  store: ChunkVectorReader;
   embed: EmbedFn;
   apiKey: string;
   chatModel?: string;
@@ -60,8 +60,7 @@ const SYSTEM_PROMPT = `You are the NibieRouter documentation support agent. Answ
 
 Use only the documentation excerpts below and tool results when provided. Do not invent API behavior, prices, or policies.
 
-When excerpts answer the question, cite every source you used at the end in this exact format (one per line):
-[1] <heading> — <https://url>
+When excerpts answer the question, cite sources inline using [1], [2], etc. matching the excerpt numbers. Do not add a separate trailing list of URLs or "[n] heading — url" lines.
 
 If the excerpts do not contain enough information, say clearly that the public docs do not cover the question and do not cite sources.
 
@@ -120,7 +119,7 @@ async function runTool(
 export async function askAgent(options: AskOptions): Promise<AskResult> {
   const {
     question,
-    supabase,
+    store,
     embed,
     apiKey,
     chatModel = DEFAULT_CHAT_MODEL,
@@ -129,7 +128,7 @@ export async function askAgent(options: AskOptions): Promise<AskResult> {
     fetchFn = fetch,
   } = options;
 
-  const chunks = await retrieveChunks(supabase, embed, question, {
+  const chunks = await retrieveChunks(store, embed, question, {
     matchCount: DEFAULT_MATCH_COUNT,
     minSimilarity: DEFAULT_MIN_SIMILARITY,
   });

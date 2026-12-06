@@ -26,3 +26,9 @@ export function chatModelFromEnv(
 export const CHUNK_MIN_TOKENS = 500;
 export const CHUNK_MAX_TOKENS = 800;
 export const CHUNK_OVERLAP_TOKENS = 80;
+
+export const VECTORIZE_INDEX_NAME = "nibie-docs";
+/** Keep vector metadata under Cloudflare Vectorize per-vector limits. */
+export const MAX_METADATA_CONTENT_CHARS = 6000;
+/** Delete ids at indices [newCount, newCount + tail) after each URL re-ingest. */
+export const STALE_CHUNK_DELETE_TAIL = 64;

@@ -1,5 +1,5 @@
 import { createNibieEmbedder } from "./lib/embeddings.js";
-import { createServiceClient } from "./lib/supabase.js";
+import { createRestVectorIngest } from "./lib/vectorize.js";
 import { retrieveChunks } from "./retrieve.js";
 
 function requireEnv(name: string): string {
@@ -18,13 +18,13 @@ async function main() {
     process.exit(1);
   }
 
-  const supabase = createServiceClient(
-    requireEnv("SUPABASE_URL"),
-    requireEnv("SUPABASE_SERVICE_ROLE_KEY"),
+  const store = createRestVectorIngest(
+    requireEnv("CLOUDFLARE_ACCOUNT_ID"),
+    requireEnv("CLOUDFLARE_API_TOKEN"),
   );
   const embed = createNibieEmbedder(requireEnv("NIBIE_API_KEY"));
 
-  const chunks = await retrieveChunks(supabase, embed, query);
+  const chunks = await retrieveChunks(store, embed, query);
   if (chunks.length === 0) {
     console.log("No matching chunks above similarity floor.");
     return;
