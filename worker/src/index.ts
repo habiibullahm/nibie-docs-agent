@@ -1,16 +1,16 @@
 import { askAgent } from "../../src/agent.js";
+import { stripTrailingCitationLines } from "../../src/lib/format-answer.js";
 import { DEFAULT_CHAT_MODEL } from "../../src/lib/config.js";
 import { createNibieEmbedder } from "../../src/lib/embeddings.js";
-import { createServiceClient } from "../../src/lib/supabase.js";
+import { createBindingVectorReader } from "../../src/lib/vectorize.js";
 import { CHAT_PAGE_HTML } from "./html.js";
 import { checkRateLimit, kvRateLimitStore } from "./rate-limit.js";
 import { validateQuestion } from "./validate.js";
 
 export interface Env {
   NIBIE_API_KEY: string;
-  SUPABASE_URL: string;
-  SUPABASE_SERVICE_ROLE_KEY: string;
   NIBIE_CHAT_MODEL?: string;
+  VECTORIZE: VectorizeIndex;
   RATE_LIMIT: KVNamespace;
 }
 
@@ -71,24 +71,21 @@ export default {
       }
 
       const apiKey = env.NIBIE_API_KEY;
-      const supabase = createServiceClient(
-        env.SUPABASE_URL,
-        env.SUPABASE_SERVICE_ROLE_KEY,
-      );
       const embed = createNibieEmbedder(apiKey);
+      const vectorStore = createBindingVectorReader(env.VECTORIZE);
       const chatModel = env.NIBIE_CHAT_MODEL?.trim() || DEFAULT_CHAT_MODEL;
 
       try {
         const result = await askAgent({
           question: validated.question,
-          supabase,
+          store: vectorStore,
           embed,
           apiKey,
           chatModel,
           enableBalanceTool: false,
         });
         return json({
-          answer: result.answer,
+          answer: stripTrailingCitationLines(result.answer),
           sources: result.sources,
         });
       } catch (err) {
