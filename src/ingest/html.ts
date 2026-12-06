@@ -24,8 +24,3 @@ export function extractPageTitle($: cheerio.CheerioAPI): string {
   const title = $("title").first().text().trim();
   return title || "Untitled";
 }
-
-/** Visible main text for sanity checks (nav stripped). */
-export function visibleText($: cheerio.CheerioAPI): string {
-  return $("body").text().replace(/\s+/g, " ").trim();
-}

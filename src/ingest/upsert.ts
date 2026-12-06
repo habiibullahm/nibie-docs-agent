@@ -14,41 +14,25 @@ export async function upsertDocumentChunks(
 ): Promise<string> {
   const { url, title, locale = "en", chunks } = params;
 
-  const { data: doc, error: docError } = await supabase
-    .from("documents")
-    .upsert(
-      { url, title, locale, fetched_at: new Date().toISOString() },
-      { onConflict: "url" },
-    )
-    .select("id")
-    .single();
-
-  if (docError || !doc) {
-    throw new Error(`Document upsert failed: ${docError?.message ?? "no row"}`);
-  }
-
-  const { error: delError } = await supabase
-    .from("chunks")
-    .delete()
-    .eq("document_id", doc.id);
-  if (delError) {
-    throw new Error(`Chunk delete failed: ${delError.message}`);
-  }
-
-  if (chunks.length === 0) return doc.id;
-
-  const rows = chunks.map((c) => ({
-    document_id: doc.id,
+  const payload = chunks.map((c) => ({
     heading: c.heading,
     content: c.content,
     token_count: c.tokenCount,
     embedding: vectorLiteral(c.embedding),
   }));
 
-  const { error: insError } = await supabase.from("chunks").insert(rows);
-  if (insError) {
-    throw new Error(`Chunk insert failed: ${insError.message}`);
+  const { data, error } = await supabase.rpc("replace_document_chunks", {
+    p_url: url,
+    p_title: title,
+    p_locale: locale,
+    p_chunks: payload,
+  });
+
+  if (error || data == null) {
+    throw new Error(
+      `replace_document_chunks failed: ${error?.message ?? "no document id"}`,
+    );
   }
 
-  return doc.id;
+  return data as string;
 }

@@ -24,6 +24,11 @@ export function createNibieEmbedder(apiKey: string): EmbedFn {
       data: Array<{ embedding: number[]; index: number }>;
     };
     const sorted = [...json.data].sort((a, b) => a.index - b.index);
+    if (sorted.length !== inputs.length) {
+      throw new Error(
+        `Embeddings batch returned ${sorted.length} rows for ${inputs.length} inputs`,
+      );
+    }
     return sorted.map((row) => {
       if (row.embedding.length !== EMBEDDING_DIMS) {
         throw new Error(
@@ -46,5 +51,13 @@ export function batchEmbed(
     const slice = inputs.slice(i, i + batchSize);
     batches.push(embed(slice));
   }
-  return Promise.all(batches).then((parts) => parts.flat());
+  return Promise.all(batches).then((parts) => {
+    const flat = parts.flat();
+    if (flat.length !== inputs.length) {
+      throw new Error(
+        `Embedding count mismatch: expected ${inputs.length}, got ${flat.length}`,
+      );
+    }
+    return flat;
+  });
 }

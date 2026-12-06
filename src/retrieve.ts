@@ -20,13 +20,6 @@ export type RetrievedChunk = {
   similarity: number;
 };
 
-export function filterBySimilarityFloor(
-  rows: RetrievedChunk[],
-  minSimilarity: number,
-): RetrievedChunk[] {
-  return rows.filter((r) => r.similarity >= minSimilarity);
-}
-
 function mapRow(row: MatchChunkRow): RetrievedChunk {
   return {
     id: row.id,
@@ -52,10 +45,14 @@ export async function retrieveChunks(
   const matchCount = options?.matchCount ?? DEFAULT_MATCH_COUNT;
   const minSimilarity = options?.minSimilarity ?? DEFAULT_MIN_SIMILARITY;
 
-  const [queryEmbedding] = await embed([query]);
+  const embeddings = await embed([query]);
+  const queryEmbedding = embeddings[0];
+  if (!queryEmbedding) {
+    throw new Error("Embedder returned no vector for the query");
+  }
 
   const { data, error } = await supabase.rpc("match_chunks", {
-    query_embedding: vectorLiteral(queryEmbedding ?? []),
+    query_embedding: vectorLiteral(queryEmbedding),
     match_count: matchCount,
     min_similarity: minSimilarity,
   });

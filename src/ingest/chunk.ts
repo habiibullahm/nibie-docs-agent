@@ -1,4 +1,5 @@
 import type { CheerioAPI } from "cheerio";
+import type { Element } from "domhandler";
 import {
   CHUNK_MAX_TOKENS,
   CHUNK_MIN_TOKENS,
@@ -18,23 +19,87 @@ export type TextChunk = {
 };
 
 const HEADING_TAGS = ["h1", "h2", "h3"] as const;
+const HEADING_SELECTOR = HEADING_TAGS.join(", ");
 
-/** Each h1–h3 starts a section; siblings until the next heading are its body. */
+function isHeadingTag(tag: string | undefined): boolean {
+  return HEADING_TAGS.includes(tag as (typeof HEADING_TAGS)[number]);
+}
+
+function elementText($: CheerioAPI, el: Element): string {
+  return $(el).text().replace(/\s+/g, " ").trim();
+}
+
+const NESTED_BLOCK_SELECTOR =
+  "div, p, ul, ol, table, section, article, main, aside, form, fieldset, li, pre";
+
+const INLINE_TEXT_TAGS = new Set([
+  "p",
+  "li",
+  "td",
+  "th",
+  "dt",
+  "dd",
+  "blockquote",
+  "figcaption",
+  "div",
+  "span",
+  "a",
+  "code",
+  "strong",
+  "em",
+  "label",
+]);
+
+/** Block or inline nodes whose full .text() should count (e.g. p with strong + text nodes). */
+function isAggregatedTextSource($: CheerioAPI, el: Element): boolean {
+  if (isHeadingTag(el.name)) return false;
+  const $el = $(el);
+  if ($el.find(HEADING_SELECTOR).length > 0) return false;
+  if (el.name === "pre") return elementText($, el).length > 0;
+  if (!INLINE_TEXT_TAGS.has(el.name)) return false;
+  if ($el.children(NESTED_BLOCK_SELECTOR).length > 0) return false;
+  return elementText($, el).length > 0;
+}
+
+/**
+ * Walk the body in document order. Each h1–h3 opens a section; all following text
+ * (including outside wrapper divs) stays in that section until the next heading.
+ */
 export function sectionsFromHeadings($: CheerioAPI): RawSection[] {
   const sections: RawSection[] = [];
-  const selector = HEADING_TAGS.join(", ");
+  let currentHeading = "";
+  let contentParts: string[] = [];
 
-  $(selector).each((_, el) => {
-    const heading = $(el).text().replace(/\s+/g, " ").trim();
-    const content = $(el)
-      .nextUntil(selector)
-      .text()
-      .replace(/\s+/g, " ")
-      .trim();
+  const flush = () => {
+    const content = contentParts.join(" ").replace(/\s+/g, " ").trim();
+    contentParts = [];
     if (!content) return;
-    sections.push({ heading, content });
+    sections.push({ heading: currentHeading.trim(), content });
+  };
+
+  const body = $("body");
+  if (!body.length) return sections;
+
+  const suppressed = new WeakSet<Element>();
+
+  body.find("*").each((_, el) => {
+    const tag = el as Element;
+    if (suppressed.has(tag)) return;
+    if (isHeadingTag(tag.name)) {
+      flush();
+      currentHeading = elementText($, tag);
+      return;
+    }
+    if (!isAggregatedTextSource($, tag)) return;
+    contentParts.push(elementText($, tag));
+    $(tag)
+      .find("*")
+      .each((__, child) => {
+        suppressed.add(child as Element);
+      });
   });
 
+  flush();
   return sections;
 }
 

@@ -22,7 +22,7 @@ export async function ingestPage(
 
   const withEmbeddings: ChunkWithEmbedding[] = chunks.map((c, i) => ({
     ...c,
-    embedding: embeddings[i] ?? [],
+    embedding: embeddings[i]!,
   }));
 
   await upsertDocumentChunks(supabase, {

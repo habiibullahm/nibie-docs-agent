@@ -3,42 +3,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ingestPage } from "../src/ingest/pipeline.js";
-import { filterBySimilarityFloor, retrieveChunks } from "../src/retrieve.js";
+import { retrieveChunks } from "../src/retrieve.js";
 import { mockEmbedder } from "./helpers/mock-embeddings.js";
-import { createMockSupabase } from "./helpers/mock-supabase.js";
+import { createMockSupabase, getMockStore } from "./helpers/mock-supabase.js";
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 const FIXTURE_URL = "https://router.nibie.app/en/pricing";
 
 describe("retrieve", () => {
-  it("filterBySimilarityFloor drops low-similarity rows", () => {
-    const rows = [
-      {
-        id: "1",
-        documentId: "d",
-        heading: "A",
-        content: "a",
-        tokenCount: 1,
-        url: FIXTURE_URL,
-        title: "T",
-        similarity: 0.29,
-      },
-      {
-        id: "2",
-        documentId: "d",
-        heading: "B",
-        content: "b",
-        tokenCount: 1,
-        url: FIXTURE_URL,
-        title: "T",
-        similarity: 0.31,
-      },
-    ];
-    const kept = filterBySimilarityFloor(rows, 0.3);
-    expect(kept).toHaveLength(1);
-    expect(kept[0]?.id).toBe("2");
-  });
-
   it("upsert + retrieve returns fixture URL with citation fields", async () => {
     const supabase = createMockSupabase();
     const embed = mockEmbedder();
@@ -71,5 +43,23 @@ describe("retrieve", () => {
       minSimilarity: 0.99,
     });
     expect(hits).toHaveLength(0);
+  });
+
+  it("re-ingesting the same URL leaves one document and replaces chunks atomically", async () => {
+    const supabase = createMockSupabase();
+    const embed = mockEmbedder();
+    const html = readFileSync(join(fixturesDir, "pricing-snippet.html"), "utf8");
+    const page = { url: FIXTURE_URL, html };
+
+    await ingestPage(supabase, embed, page);
+    const firstCount = getMockStore(supabase).chunks.length;
+    expect(firstCount).toBeGreaterThan(0);
+
+    await ingestPage(supabase, embed, page);
+    const store = getMockStore(supabase);
+    const byUrl = [...store.documents.values()].filter((d) => d.url === FIXTURE_URL);
+    expect(byUrl).toHaveLength(1);
+    expect(store.chunks.length).toBe(firstCount);
+    expect(store.chunks.every((c) => c.document_id === byUrl[0]?.id)).toBe(true);
   });
 });

@@ -24,6 +24,15 @@ describe("heading-based chunking", () => {
     expect(sections[1]?.content).toContain("text-embedding-3-small");
   });
 
+  it("keeps paragraph text when the heading is wrapped in a div", () => {
+    const $ = stripChrome(loadFixture("wrapped-heading.html"));
+    const sections = sectionsFromHeadings($);
+    expect(sections).toHaveLength(1);
+    expect(sections[0]?.heading).toBe("Billing questions");
+    expect(sections[0]?.content).toContain("outside the heading wrapper");
+    expect(sections[0]?.content).toContain("Rp10.000");
+  });
+
   it("skips empty chrome-only pages", () => {
     const $ = stripChrome(loadFixture("empty-chrome.html"));
     expect(sectionsFromHeadings($)).toHaveLength(0);

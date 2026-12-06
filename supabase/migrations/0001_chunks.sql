@@ -20,8 +20,50 @@ create table if not exists chunks (
 );
 
 create index if not exists chunks_document_id_idx on chunks (document_id);
-create index if not exists chunks_embedding_idx on chunks using ivfflat (embedding vector_cosine_ops)
-  with (lists = 100);
+
+-- Atomically upsert a document and replace its chunks (single transaction).
+create or replace function replace_document_chunks(
+  p_url text,
+  p_title text,
+  p_locale text,
+  p_chunks jsonb
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_doc_id uuid;
+  elem jsonb;
+begin
+  insert into documents (url, title, locale, fetched_at)
+  values (p_url, p_title, coalesce(nullif(p_locale, ''), 'en'), now())
+  on conflict (url) do update
+    set title = excluded.title,
+        locale = excluded.locale,
+        fetched_at = excluded.fetched_at
+  returning id into v_doc_id;
+
+  delete from chunks where document_id = v_doc_id;
+
+  if p_chunks is not null and jsonb_typeof(p_chunks) = 'array' then
+    for elem in select value from jsonb_array_elements(p_chunks) as t(value)
+    loop
+      insert into chunks (document_id, heading, content, token_count, embedding)
+      values (
+        v_doc_id,
+        elem ->> 'heading',
+        elem ->> 'content',
+        (elem ->> 'token_count')::int,
+        (elem ->> 'embedding')::vector(1536)
+      );
+    end loop;
+  end if;
+
+  return v_doc_id;
+end;
+$$;
 
 -- Cosine similarity search; filters by minimum similarity (1 - cosine distance).
 create or replace function match_chunks(
