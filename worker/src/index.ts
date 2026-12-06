@@ -1,0 +1,102 @@
+import { askAgent } from "../../src/agent.js";
+import { DEFAULT_CHAT_MODEL } from "../../src/lib/config.js";
+import { createNibieEmbedder } from "../../src/lib/embeddings.js";
+import { createServiceClient } from "../../src/lib/supabase.js";
+import { CHAT_PAGE_HTML } from "./html.js";
+import { checkRateLimit, kvRateLimitStore } from "./rate-limit.js";
+import { validateQuestion } from "./validate.js";
+
+export interface Env {
+  NIBIE_API_KEY: string;
+  SUPABASE_URL: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+  NIBIE_CHAT_MODEL?: string;
+  RATE_LIMIT: KVNamespace;
+}
+
+function clientIp(request: Request): string {
+  return request.headers.get("CF-Connecting-IP") ?? "unknown";
+}
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (request.method === "GET" && url.pathname === "/") {
+      return new Response(CHAT_PAGE_HTML, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'",
+        },
+      });
+    }
+
+    if (url.pathname === "/api/ask") {
+      if (request.method !== "POST") {
+        return json({ error: "Method not allowed" }, 405);
+      }
+
+      const origin = request.headers.get("Origin");
+      if (origin && origin !== url.origin) {
+        return json({ error: "Forbidden" }, 403);
+      }
+
+      const store = kvRateLimitStore(env.RATE_LIMIT);
+      const ip = clientIp(request);
+      const rate = await checkRateLimit(store, `ask:${ip}`);
+      if (!rate.allowed) {
+        return json(
+          { error: "Rate limit exceeded. Try again in a few minutes." },
+          429,
+        );
+      }
+
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Invalid JSON body." }, 400);
+      }
+
+      const validated = validateQuestion(body);
+      if (!validated.ok) {
+        return json({ error: validated.error }, 400);
+      }
+
+      const apiKey = env.NIBIE_API_KEY;
+      const supabase = createServiceClient(
+        env.SUPABASE_URL,
+        env.SUPABASE_SERVICE_ROLE_KEY,
+      );
+      const embed = createNibieEmbedder(apiKey);
+      const chatModel = env.NIBIE_CHAT_MODEL?.trim() || DEFAULT_CHAT_MODEL;
+
+      try {
+        const result = await askAgent({
+          question: validated.question,
+          supabase,
+          embed,
+          apiKey,
+          chatModel,
+          enableBalanceTool: false,
+        });
+        return json({
+          answer: result.answer,
+          sources: result.sources,
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Ask failed";
+        return json({ error: message }, 500);
+      }
+    }
+
+    return new Response("Not found", { status: 404 });
+  },
+};

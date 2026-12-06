@@ -8,16 +8,19 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "ingest": "tsx --env-file=.env src/ingest/run.ts",
-    "retrieve": "tsx --env-file=.env src/retrieve-cli.ts"
+    "retrieve": "tsx --env-file=.env src/retrieve-cli.ts",
+    "ask": "tsx --env-file=.env src/ask-cli.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
     "cheerio": "^1.0.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
     "@types/node": "^22.13.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
-    "vitest": "^3.0.5"
+    "vitest": "^3.0.5",
+    "wrangler": "^4.171.0"
   }
 }
