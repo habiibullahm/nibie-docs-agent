@@ -1,0 +1,19 @@
+export const NIBIE_ROUTER_BASE = "https://router.nibie.app";
+export const EMBEDDING_MODEL = "text-embedding-3-small";
+export const EMBEDDING_DIMS = 1536;
+
+export const CRAWL_PATHS = [
+  "/en",
+  "/en/docs",
+  "/en/pricing",
+  "/en/terms",
+  "/en/privacy",
+  "/api-cursor-claude-code",
+] as const;
+
+export const DEFAULT_MATCH_COUNT = 5;
+export const DEFAULT_MIN_SIMILARITY = 0.3;
+
+export const CHUNK_MIN_TOKENS = 500;
+export const CHUNK_MAX_TOKENS = 800;
+export const CHUNK_OVERLAP_TOKENS = 80;
