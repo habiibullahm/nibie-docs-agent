@@ -10,6 +10,10 @@ export type RateLimitStore = {
 
 const WINDOW_MS = 10 * 60 * 1000;
 const LIMIT = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DAILY_LIMIT = 500;
+/** KV refuses a shorter lifetime. */
+const MIN_TTL_SECONDS = 60;
 
 export function kvRateLimitStore(kv: KVNamespace): RateLimitStore {
   return {
@@ -58,6 +62,14 @@ export async function checkRateLimit(
   }
   const next = { count: existing.count + 1, windowStartMs: existing.windowStartMs };
   const ttl = Math.ceil((existing.windowStartMs + windowMs - now) / 1000);
-  await store.put(key, next, Math.max(ttl, 1));
+  await store.put(key, next, Math.max(ttl, MIN_TTL_SECONDS));
   return { allowed: true, remaining: limit - next.count };
+}
+
+/**
+ * Caps what all visitors together can spend on the model in a day; the per-address limit alone does not.
+ * shortcut: KV is eventually consistent, so a burst can pass the cap by a little; use a Durable Object if that matters.
+ */
+export function checkDailyLimit(store: RateLimitStore): Promise<{ allowed: boolean; remaining: number }> {
+  return checkRateLimit(store, "ask:all", DAILY_LIMIT, DAY_MS);
 }
