@@ -16,7 +16,7 @@ The CV surface is a small rate-limited chat page, plus a CLI.
 
 **Repo.** New public repo `habiibullahm/nibie-docs-agent`. Habib creates the empty repo. Do not add this code to private `habiibullahm/router-nibie`.
 
-**Database.** New isolated free Supabase project with pgvector. (The existing healthy `nibie` project already has pgvector 0.8.2, but it holds another product’s user data — do not use it. Org is on the free plan; a new project was quoted at $0/month. If the 2-project cap blocks creation, delete paused `teman-ai` only after Habib confirms it is disposable. Neon is the fallback.) Service role stays server-side. RLS on; no anon writes and no Data API exposure for chunks.
+**Vector store.** Cloudflare **Vectorize** index `nibie-docs` (1536 dims, cosine). Chunk text and fields live in vector metadata (`url`, `title`, `heading`, `content`, `token_count`); content is truncated to stay under metadata limits. Ingest uses the Vectorize REST API (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`). The Worker queries via the `VECTORIZE` binding. Re-ingest deletes stale vector ids beyond the new chunk count for each URL.
 
 **Deploy.** Cloudflare Worker free tier on `*.workers.dev`. One Worker serves `GET /` (chat UI) and `POST /api/ask`. CLI: `npm run ask`. No paid plans, no required custom domain, no spend.
 
@@ -26,7 +26,7 @@ The CV surface is a small rate-limited chat page, plus a CLI.
 
 **Corpus.** Scrape the live public site only. `router-nibie` is private; do not ingest its internal `docs/` or `content/*.ts`. Include `/en`, `/en/docs`, `/en/pricing`, `/en/terms`, `/en/privacy`, and `/api-cursor-claude-code`. Skip `/en/models` price cards (stale; live prices come from the tool), `/en/rankings`, login-gated routes, and Indonesian duplicates of English pages. Unique copy is small (~4–8k words). API docs are a short page at `/en/docs` (no `/docs/*` subguides).
 
-**Chunk + retrieve.** Strip nav. Split on `h1`–`h3`, ~500–800 tokens, 80-token overlap. Store `url`, `title`, `heading`, `content`, `embedding vector(1536)`. Embed the query with the same model; `match_chunks` cosine k=5, drop hits below a documented floor (start at 0.3, tune in PR 3).
+**Chunk + retrieve.** Strip nav. Split on `h1`–`h3`, ~500–800 tokens, 80-token overlap. Store `url`, `title`, `heading`, `content`, `token_count` in Vectorize metadata with 1536-d embeddings. Embed the query with the same model; query topK=5 with cosine, drop hits below a documented floor (start at 0.3, tune in PR 3).
 
 **Citations.** Close every answer with `[1] <heading> — <https://url>`. Cite only retrieved chunks. If nothing is relevant, abstain and cite nothing.
 

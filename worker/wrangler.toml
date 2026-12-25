@@ -6,6 +6,10 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 NIBIE_CHAT_MODEL = "nibierouter-free"
 
+[[vectorize]]
+binding = "VECTORIZE"
+index_name = "nibie-docs"
+
 [[kv_namespaces]]
 binding = "RATE_LIMIT"
 id = "00000000000000000000000000000000"

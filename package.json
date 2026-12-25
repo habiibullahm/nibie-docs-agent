@@ -12,7 +12,6 @@
     "ask": "tsx --env-file=.env src/ask-cli.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.1",
     "cheerio": "^1.0.0"
   },
   "devDependencies": {

@@ -2,7 +2,7 @@
 import { askAgent } from "./agent.js";
 import { chatModelFromEnv } from "./lib/config.js";
 import { createNibieEmbedder } from "./lib/embeddings.js";
-import { createServiceClient } from "./lib/supabase.js";
+import { createRestVectorIngest } from "./lib/vectorize.js";
 
 function usage(): never {
   console.error(`Usage: npm run ask -- [--balance] "your question"`);
@@ -20,19 +20,21 @@ const question = positional.join(" ").trim();
 if (!question) usage();
 
 const apiKey = process.env.NIBIE_API_KEY?.trim();
-const supabaseUrl = process.env.SUPABASE_URL?.trim();
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-if (!apiKey || !supabaseUrl || !serviceKey) {
-  console.error("Set NIBIE_API_KEY, SUPABASE_URL, and SUPABASE_SERVICE_ROLE_KEY in .env");
+const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+const cfToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+if (!apiKey || !accountId || !cfToken) {
+  console.error(
+    "Set NIBIE_API_KEY, CLOUDFLARE_ACCOUNT_ID, and CLOUDFLARE_API_TOKEN in .env",
+  );
   process.exit(1);
 }
 
-const supabase = createServiceClient(supabaseUrl, serviceKey);
+const store = createRestVectorIngest(accountId, cfToken);
 const embed = createNibieEmbedder(apiKey);
 
 const result = await askAgent({
   question,
-  supabase,
+  store,
   embed,
   apiKey,
   chatModel: chatModelFromEnv(),

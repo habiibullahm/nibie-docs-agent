@@ -1,12 +1,12 @@
 import { batchEmbed, type EmbedFn } from "../lib/embeddings.js";
+import type { ChunkVectorIngest } from "../lib/vectorize.js";
 import { chunkPage } from "./chunk.js";
 import { stripChrome, extractPageTitle } from "./html.js";
 import type { CrawledPage } from "./crawl.js";
 import { upsertDocumentChunks, type ChunkWithEmbedding } from "./upsert.js";
-import type { AppSupabaseClient } from "../lib/supabase.js";
 
 export async function ingestPage(
-  supabase: AppSupabaseClient,
+  ingest: ChunkVectorIngest,
   embed: EmbedFn,
   page: CrawledPage,
 ): Promise<number> {
@@ -25,7 +25,7 @@ export async function ingestPage(
     embedding: embeddings[i]!,
   }));
 
-  await upsertDocumentChunks(supabase, {
+  await upsertDocumentChunks(ingest, {
     url: page.url,
     title,
     chunks: withEmbeddings,

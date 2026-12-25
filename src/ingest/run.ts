@@ -1,5 +1,5 @@
 import { createNibieEmbedder } from "../lib/embeddings.js";
-import { createServiceClient } from "../lib/supabase.js";
+import { createRestVectorIngest } from "../lib/vectorize.js";
 import { crawlAll } from "./crawl.js";
 import { ingestPage } from "./pipeline.js";
 
@@ -14,16 +14,16 @@ function requireEnv(name: string): string {
 
 async function main() {
   const apiKey = requireEnv("NIBIE_API_KEY");
-  const supabaseUrl = requireEnv("SUPABASE_URL");
-  const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
+  const accountId = requireEnv("CLOUDFLARE_ACCOUNT_ID");
+  const cfToken = requireEnv("CLOUDFLARE_API_TOKEN");
 
-  const supabase = createServiceClient(supabaseUrl, serviceKey);
+  const ingest = createRestVectorIngest(accountId, cfToken);
   const embed = createNibieEmbedder(apiKey);
   const pages = await crawlAll();
 
   let totalChunks = 0;
   for (const page of pages) {
-    const n = await ingestPage(supabase, embed, page);
+    const n = await ingestPage(ingest, embed, page);
     console.log(`Ingested ${n} chunks from ${page.url}`);
     totalChunks += n;
   }

@@ -2,12 +2,8 @@ import {
   DEFAULT_MATCH_COUNT,
   DEFAULT_MIN_SIMILARITY,
 } from "./lib/config.js";
-import { createNibieEmbedder, type EmbedFn } from "./lib/embeddings.js";
-import {
-  vectorLiteral,
-  type AppSupabaseClient,
-  type MatchChunkRow,
-} from "./lib/supabase.js";
+import type { EmbedFn } from "./lib/embeddings.js";
+import type { ChunkVectorReader } from "./lib/vectorize.js";
 
 export type RetrievedChunk = {
   id: string;
@@ -20,21 +16,8 @@ export type RetrievedChunk = {
   similarity: number;
 };
 
-function mapRow(row: MatchChunkRow): RetrievedChunk {
-  return {
-    id: row.id,
-    documentId: row.document_id,
-    heading: row.heading,
-    content: row.content,
-    tokenCount: row.token_count,
-    url: row.url,
-    title: row.title,
-    similarity: row.similarity,
-  };
-}
-
 export async function retrieveChunks(
-  supabase: AppSupabaseClient,
+  store: ChunkVectorReader,
   embed: EmbedFn,
   query: string,
   options?: {
@@ -51,15 +34,18 @@ export async function retrieveChunks(
     throw new Error("Embedder returned no vector for the query");
   }
 
-  const { data, error } = await supabase.rpc("match_chunks", {
-    query_embedding: vectorLiteral(queryEmbedding),
-    match_count: matchCount,
-    min_similarity: minSimilarity,
-  });
+  const matches = await store.query(queryEmbedding, matchCount);
 
-  if (error) {
-    throw new Error(`match_chunks failed: ${error.message}`);
-  }
-
-  return ((data ?? []) as MatchChunkRow[]).map(mapRow);
+  return matches
+    .filter((m) => m.score >= minSimilarity)
+    .map((m) => ({
+      id: m.id,
+      documentId: m.metadata.url,
+      heading: m.metadata.heading,
+      content: m.metadata.content,
+      tokenCount: m.metadata.token_count,
+      url: m.metadata.url,
+      title: m.metadata.title,
+      similarity: m.score,
+    }));
 }
