@@ -3,7 +3,7 @@ import { DEFAULT_CHAT_MODEL } from "../../src/lib/config.js";
 import { createNibieEmbedder } from "../../src/lib/embeddings.js";
 import { createServiceClient } from "../../src/lib/supabase.js";
 import { CHAT_PAGE_HTML } from "./html.js";
-import { checkRateLimit, kvRateLimitStore } from "./rate-limit.js";
+import { checkDailyLimit, checkRateLimit, kvRateLimitStore } from "./rate-limit.js";
 import { validateQuestion } from "./validate.js";
 
 export interface Env {
@@ -68,6 +68,10 @@ export default {
       const validated = validateQuestion(body);
       if (!validated.ok) {
         return json({ error: validated.error }, 400);
+      }
+      // Counted last, so only a question that reaches the model uses the shared budget.
+      if (!(await checkDailyLimit(store)).allowed) {
+        return json({ error: "The daily question limit is reached. Try again tomorrow." }, 429);
       }
 
       const apiKey = env.NIBIE_API_KEY;
